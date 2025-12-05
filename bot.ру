@@ -1,0 +1,101 @@
+import asyncio
+from aiogram import Bot, Dispatcher, types
+from aiogram.filters import Command
+
+API_TOKEN = "YOUR_TELEGRAM_BOT_TOKEN"  # <-- ВСТАВЬ СЮДА ТОКЕН
+
+# ID группы, куда бот будет присылать объявления
+# Чтобы узнать ID: добавь бота @getidsbot в группу
+GROUP_ID = -1000000000000   # <-- ВСТАВЬ ID твоей группы объявлений
+
+bot = Bot(token=API_TOKEN)
+dp = Dispatcher()
+
+user_forms = {}  # временное хранилище форм
+
+
+@dp.message(Command(commands=["ad", "объявление"]))
+async def start_form(message: types.Message):
+    user_id = message.from_user.id
+    user_forms[user_id] = {"step": 1}
+
+    await message.answer("📌 *Категория объявления*: \nНапример: #товары #услуги #недвижимость", parse_mode="Markdown")
+    
+
+@dp.message()
+async def form_handler(message: types.Message):
+    user_id = message.from_user.id
+
+    if user_id not in user_forms:
+        return
+
+    form = user_forms[user_id]
+
+    # ----------------- 1. Категория -----------------
+    if form["step"] == 1:
+        form["category"] = message.text
+        form["step"] = 2
+        await message.answer("✏️ *Заголовок объявления:*", parse_mode="Markdown")
+        return
+
+    # ----------------- 2. Заголовок -----------------
+    if form["step"] == 2:
+        form["title"] = message.text
+        form["step"] = 3
+        await message.answer("📄 *Описание:*", parse_mode="Markdown")
+        return
+
+    # ----------------- 3. Описание -----------------
+    if form["step"] == 3:
+        form["description"] = message.text
+        form["step"] = 4
+        await message.answer("💰 *Цена:* (например: 15 000 KSh или «договарная»)", parse_mode="Markdown")
+        return
+
+    # ----------------- 4. Цена -----------------
+    if form["step"] == 4:
+        form["price"] = message.text
+        form["step"] = 5
+        await message.answer("📞 *Контакт:* (@username или телефон)", parse_mode="Markdown")
+        return
+
+    # ----------------- 5. Контакт -----------------
+    if form["step"] == 5:
+        form["contact"] = message.text
+        form["step"] = 6
+        await message.answer("📷 *Пришли одно фото товара* (или напиши «нет»)", parse_mode="Markdown")
+        return
+
+    # ----------------- 6. Фото -----------------
+    if form["step"] == 6:
+        form["photo"] = None
+
+        if message.photo:
+            form["photo"] = message.photo[-1].file_id
+
+        # Сбор финального сообщения
+        text = (
+            f"{form['category']}\n\n"
+            f"{form['title']}\n\n"
+            f"{form['description']}\n\n"
+            f"💰 Цена: {form['price']}\n"
+            f"📞 Контакт: {form['contact']}"
+        )
+
+        # Отправка в группу
+        if form["photo"]:
+            await bot.send_photo(chat_id=GROUP_ID, photo=form["photo"], caption=text, parse_mode="Markdown")
+        else:
+            await bot.send_message(chat_id=GROUP_ID, text=text, parse_mode="Markdown")
+
+        await message.answer("✅ Ваше объявление отправлено в чат!")
+
+        del user_forms[user_id]
+        return
+
+
+async def main():
+    await dp.start_polling(bot)
+
+if name == "main":
+    asyncio.run(main())
